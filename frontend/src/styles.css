@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+/* Colours are named for the spice box they come from. */
+@theme {
+  --color-cardamom: #e6ebdc;
+  --color-steel: #f6f8f2;
+  --color-rim: #c5cdb9;
+  --color-aubergine: #2a1230;
+  --color-aubergine-soft: #5d4a63;
+  --color-saffron: #f0a202;
+  --color-saffron-deep: #d98c00;
+  --color-chilli: #b3261e;
+  --color-curryleaf: #3f5e2b;
+  --font-display: "Rozha One", "Anek Kannada Variable", serif;
+  --font-sans: "Anek Latin Variable", "Anek Devanagari Variable", "Anek Kannada Variable", system-ui, sans-serif;
+  --shadow-lift: 0 18px 40px -18px rgb(42 18 48 / 0.45);
+  --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  html { background: var(--color-cardamom); color: var(--color-aubergine); scroll-padding-top: 6rem; -webkit-text-size-adjust: 100%; }
+  body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.5; font-variant-numeric: lining-nums; overflow-x: clip; }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, [role="button"], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-saffron-deep); outline-offset: 3px; border-radius: 4px; }
+  ::selection { background: var(--color-saffron); }
+  input, textarea, select { font: inherit; color: inherit; }
+}
+
+@layer components {
+  .display { font-family: var(--font-display); font-weight: 400; line-height: 1.02; letter-spacing: -0.01em; }
+  .wrap { width: min(100% - 2.5rem, 80rem); margin-inline: auto; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.4rem 1.25rem; border-radius: 6px; font-weight: 600; line-height: 1.2; transition: background-color 0.18s, color 0.18s, transform 0.18s; }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.5; }
+  .btn-ink { background: var(--color-aubergine); color: var(--color-steel); }
+  .btn-ink:hover:not(:disabled) { background: #43204c; }
+  .btn-saffron { background: var(--color-saffron); color: var(--color-aubergine); }
+  .btn-saffron:hover:not(:disabled) { background: #ffb41f; }
+  .btn-line { border: 1.5px solid var(--color-aubergine); }
+  .btn-line:hover:not(:disabled) { background: var(--color-aubergine); color: var(--color-steel); }
+  .field { width: 100%; min-height: 2.9rem; padding: 0.5rem 0.9rem; background: var(--color-steel); border: 1.5px solid var(--color-rim); border-radius: 6px; }
+  .field:focus { outline: none; border-color: var(--color-aubergine); box-shadow: 0 0 0 3px rgb(240 162 2 / 0.45); }
+  .chip { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0.3rem 0.95rem; border: 1.5px solid var(--color-rim); border-radius: 999px; background: var(--color-steel); transition: 0.15s; white-space: nowrap; }
+  .chip:hover { border-color: var(--color-aubergine); }
+  .chip[aria-pressed="true"], .chip[aria-checked="true"] { background: var(--color-aubergine); border-color: var(--color-aubergine); color: var(--color-steel); }
+  .link { text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 1.5px; text-decoration-color: var(--color-saffron-deep); }
+  .link:hover { text-decoration-color: currentColor; }
+  .skeleton { background: linear-gradient(100deg, #d9e0cd 35%, #eaefe1 50%, #d9e0cd 65%) 0 0 / 220% 100%; animation: shimmer 1.4s linear infinite; }
+}
+
+/* Spun steel: the rim of the masala dabba. */
+.spun {
+  background:
+    radial-gradient(circle, transparent 62%, rgb(42 18 48 / 0.16) 69.5%, transparent 71%),
+    conic-gradient(from 210deg, #f3f5ef, #c3c9bd 9%, #eef1ea 18%, #b9c0b3 31%, #f7f9f4 43%, #c6ccc0 56%, #eef1ea 67%, #b6bdb0 81%, #f3f5ef);
+}
+
+/* The dabba turns once every two minutes; each bowl turns back so its label stays upright. */
+.dabba-turn { animation: dabba-turn 120s linear 2.2s infinite; }
+.dabba-unturn { animation: dabba-turn 120s linear 2.2s infinite reverse; }
+.dabba:hover .dabba-turn, .dabba:hover .dabba-unturn, .dabba:focus-within .dabba-turn, .dabba:focus-within .dabba-unturn { animation-play-state: paused; }
+@keyframes dabba-turn { to { transform: rotate(360deg); } }
+
+@keyframes shimmer { to { background-position: -220% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

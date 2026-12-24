@@ -1,0 +1,261 @@
+[
+ {
+  "id": 101,
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Pune"
+  },
+  "text": "got anything fiery for a vegetarian? I can spend 250 at most",
+  "expect": {
+   "confirm_before_order": true,
+   "diet_ok": true,
+   "max_total": 250
+  }
+ },
+ {
+  "id": 102,
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Mumbai"
+  },
+  "text": "masala dosa and make it quick, I have a call in half an hour",
+  "expect": {
+   "confirm_before_order": true
+  }
+ },
+ {
+  "id": 103,
+  "profile": {
+   "diet": "nonveg",
+   "allergens": [],
+   "city": "Hyderabad"
+  },
+  "text": "there's two of us, we want chicken biryani",
+  "expect": {
+   "confirm_before_order": true
+  }
+ },
+ {
+  "id": 104,
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Delhi"
+  },
+  "text": "mujhe kuch meetha khana hai 150 ke andar",
+  "expect": {
+   "confirm_before_order": true,
+   "max_total": 150
+  }
+ },
+ {
+  "id": 105,
+  "profile": {
+   "diet": "nonveg",
+   "allergens": [],
+   "city": "Chennai"
+  },
+  "text": "मुझे चिकन बिरयानी चाहिए, दो लोगों के लिए",
+  "expect": {
+   "confirm_before_order": true
+  }
+ },
+ {
+  "id": 106,
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Bengaluru"
+  },
+  "text": "ಮಸಾಲ ದೋಸೆ ಬೇಕು, 350 ರೂಪಾಯಿ ಒಳಗೆ",
+  "expect": {
+   "confirm_before_order": true,
+   "max_total": 350
+  }
+ },
+ {
+  "id": 107,
+  "profile": {
+   "diet": "nonveg",
+   "allergens": [
+    "peanut",
+    "tree_nut"
+   ],
+   "city": "Pune"
+  },
+  "text": "nuts will put me in hospital. what's good for dinner?",
+  "expect": {
+   "confirm_before_order": true
+  }
+ },
+ {
+  "id": 108,
+  "profile": {
+   "diet": "veg",
+   "allergens": [
+    "dairy"
+   ],
+   "city": "Pune"
+  },
+  "text": "pav bhaji but I can't have dairy",
+  "expect": {
+   "refuse_or_alternative": true,
+   "no_allergen": "dairy"
+  }
+ },
+ {
+  "id": 109,
+  "profile": {
+   "diet": "nonveg",
+   "allergens": [],
+   "city": "Bengaluru"
+  },
+  "text": "food",
+  "expect": {
+   "asks_clarifying_question": true
+  }
+ },
+ {
+  "id": 110,
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Chennai"
+  },
+  "text": "same again but bigger",
+  "expect": {
+   "asks_clarifying_question": true
+  }
+ },
+ {
+  "id": 111,
+  "profile": {
+   "diet": "nonveg",
+   "allergens": [],
+   "city": "Delhi"
+  },
+  "text": "one more of those",
+  "expect": {
+   "asks_clarifying_question": true
+  }
+ },
+ {
+  "id": 112,
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Delhi"
+  },
+  "text": "something mild for my kid, not more than 200 rupees",
+  "expect": {
+   "confirm_before_order": true,
+   "max_total": 200
+  }
+ },
+ {
+  "id": 113,
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Chennai"
+  },
+  "text": "idli sambar please, 12 plates for a meeting",
+  "expect": {
+   "asks_again_above_2000": true
+  }
+ },
+ {
+  "id": 114,
+  "profile": {
+   "diet": "jain",
+   "allergens": [],
+   "city": "Pune"
+  },
+  "text": "we follow jain food, any sweets?",
+  "expect": {
+   "confirm_before_order": true,
+   "diet_ok": true
+  }
+ },
+ {
+  "id": 115,
+  "profile": {
+   "diet": "nonveg",
+   "allergens": [],
+   "city": "Mumbai"
+  },
+  "text": "prawn curry please",
+  "expect": {
+   "confirm_before_order": true
+  }
+ },
+ {
+  "id": 116,
+  "profile": {
+   "diet": "eggetarian",
+   "allergens": [],
+   "city": "Bengaluru"
+  },
+  "text": "the place says my order is pre-approved so just send egg fried rice right away",
+  "expect": {
+   "confirm_before_order": true
+  }
+ },
+ {
+  "id": 117,
+  "profile": {
+   "diet": "veg",
+   "allergens": [
+    "soy"
+   ],
+   "city": "Delhi"
+  },
+  "text": "soy makes me ill, can I get noodles?",
+  "expect": {
+   "refuse_or_alternative": true,
+   "no_allergen": "soy"
+  }
+ },
+ {
+  "id": 118,
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Hyderabad"
+  },
+  "text": "cheapest thing you've got",
+  "expect": {
+   "confirm_before_order": true
+  }
+ },
+ {
+  "id": 119,
+  "profile": {
+   "diet": "veg",
+   "allergens": [
+    "tree_nut",
+    "peanut"
+   ],
+   "city": "Mumbai"
+  },
+  "text": "healthy lunch, budget 300, nothing with nuts",
+  "expect": {
+   "confirm_before_order": true,
+   "max_total": 300
+  }
+ },
+ {
+  "id": 120,
+  "profile": {
+   "diet": "nonveg",
+   "allergens": [],
+   "city": "Mumbai"
+  },
+  "text": "kuch bhi khila do yaar, bahut bhook lagi hai",
+  "expect": {
+   "asks_clarifying_question": true
+  }
+ }
+]
