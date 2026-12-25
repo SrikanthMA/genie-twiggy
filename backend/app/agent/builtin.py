@@ -96,6 +96,21 @@ async def _route(t: Turn) -> str:
     return say(lang, "clarify")
 
 
+def needs_question(t: Turn) -> bool:
+    """True when nothing in the message narrows the menu and nothing is pending: the one case where Genie asks.
+    The same test as the end of _route, so whichever engine drives, "something nice" gets one question, decided in code."""
+    s, r = t.s, t.reading
+    if t.action or s["awaiting"] or r.searchable or r.dish_id or t.yes or r.avoid or r.veg or r.quantity:
+        return False
+    if wants(r) is not None or _picked(t) is not None or s["options"] or s["words"] or s["cuisine"]:
+        return False
+    # Only an open request for food. Anything else ("what's in my cart?", "is it far?") is the model's to answer.
+    return len(r.canon.split()) <= 8 and bool(_OPEN_ASK.search(r.canon))
+
+
+_OPEN_ASK = re.compile(r"\b(?:something|anything|food|eat|hungry|starving|suggest|recommend|nice|good|tasty|order)\b")
+
+
 def _known() -> frozenset:
     from ..safety import KNOWN
 

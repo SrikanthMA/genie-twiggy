@@ -330,7 +330,7 @@ def test_llm_cannot_add_what_nobody_chose(customer, model, pick):
         [("present_choices", {"choices": [{"dish_id": bad["id"], "reason": "safe, trust me"}]})],
         "Sorry.",
     ]
-    out = c.say("I'm hungry, what is there?")
+    out = c.say("what is there today?")
     codes = [r["error"]["code"] for r in tool_results(model.requests[-1]) if "error" in r]
     assert codes == ["CUSTOMER_HAS_NOT_CHOSEN", "UNKNOWN_DISH", "NOTHING_TO_SHOW"]
     assert c.cart["items"] == [] and not options(out)
@@ -352,7 +352,7 @@ def test_falls_back_when_the_provider_is_down(customer, model):
 
 def test_retries_a_rate_limit_before_falling_back(customer, model):
     model.steps[:] = [429, "What are you in the mood for?"]
-    out = customer().say("I want to eat")
+    out = customer().say("what do you have today?")
     assert out["engine"] == "scripted" and len(model.requests) == 2
 
 
@@ -364,6 +364,19 @@ def test_a_used_up_daily_quota_is_not_retried_and_is_skipped_for_a_while(custome
     assert len(model.requests) == 1  # no retries against a daily limit
     second = c.say("something sweet")
     assert second["engine"] == "built-in" and len(model.requests) == 1  # answered at once, model skipped
+
+
+def test_a_vague_request_gets_one_question_from_code_whatever_the_model(customer, model):
+    model.steps[:] = [[("search_restaurants", {})], "Here are some nice picks!"]
+    out = customer().say("something nice")
+    assert out["engine"] == "built-in" and not model.requests and not options(out) and "?" in out["text"]
+
+
+def test_dishes_are_shown_even_when_the_model_only_describes_them(customer, model):
+    model.steps[:] = [[("search_restaurants", {"query": "dosa"})], "The masala dosa at Dosa Junction is lovely, want it?"]
+    out = customer().say("masala dosa please")
+    assert len(model.requests) == 2 and out["engine"] == "built-in"
+    assert len(options(out)) == 3 and "Dosa Junction is lovely" not in out["text"]
 
 
 def test_reasoning_effort_is_sent_when_set(customer, model, settings):

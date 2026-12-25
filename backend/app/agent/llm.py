@@ -23,10 +23,11 @@ from .session import ToolRefused, Turn
 
 
 class LLMUnavailable(Exception):
-    def __init__(self, message: str, retryable: bool = False, wait: float | None = None, limited: str = ""):
+    def __init__(self, message: str, retryable: bool = False, wait: float | None = None, limited: str = "", gave_up: bool = False):
         super().__init__(message)
         self.retryable, self.wait = retryable, wait
         self.limited = limited  # "day" when the provider's daily quota is used up, "minute" for any other rate limit
+        self.gave_up = gave_up  # the model answered, but not usefully; code takes the turn
 
 
 @dataclass
@@ -264,10 +265,26 @@ async def respond(t: Turn, history: list[dict], usage: Usage) -> str:
             if not reply.get("tool_calls"):
                 if not (reply["content"] or "").strip():
                     raise LLMUnavailable("empty reply")
+                if _showed_nothing(t):
+                    raise LLMUnavailable("the model named no dishes for a request that names food", gave_up=True)
                 return reply["content"].strip() + await _confirm_line(t)
             for call in reply["tool_calls"]:
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": await _execute(t, call["function"])})
     raise LLMUnavailable("too many steps")
+
+
+_SHOWN = ("options", "preview", "order", "high_value")
+
+
+def _showed_nothing(t: Turn) -> bool:
+    """The customer named food, the model looked, and the turn ends with no dish to pick, no cart change and no question
+    of code's. Some models describe dishes in prose or give up after a refusal; then code shows the choices instead."""
+    changed = any(c["name"] in ("add_to_cart", "preview_order", "place_order", "cancel_order", "track_order") for c in t.trace)
+    looked = any(c["name"] in ("search_restaurants", "get_menu") for c in t.trace)
+    return (
+        t.reading.searchable and looked and not changed and not t.s["awaiting"]
+        and not any(c["kind"] in _SHOWN for c in t.cards)
+    )  # fmt: skip
 
 
 async def _patient(http: httpx.AsyncClient, messages: list, tools: list | None, t: Turn, usage: Usage, show: bool = True) -> dict:

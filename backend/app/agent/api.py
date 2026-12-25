@@ -118,12 +118,15 @@ async def _drive(turn: Turn, history: list[dict], usage: llm.Usage) -> tuple[str
     by_code = bool(turn.action) or (turn.s["awaiting"] and turn.yes)
     if by_code or not s.llm_on or time.monotonic() < _COOL["until"]:
         return await builtin.respond(turn), "built-in"
+    if builtin.needs_question(turn):
+        # Ask or act is decided in code: with nothing to narrow the menu, Genie asks one question, whichever model.
+        return await builtin.respond(turn), "built-in"
     try:
         return await llm.respond(turn, history, usage), s.llm_model
     except llm.LLMUnavailable as e:
         if e.limited:
             _COOL["until"] = time.monotonic() + (COOL_DAY_S if e.limited == "day" else COOL_MINUTE_S)
-        log.warning("LLM unavailable, using the built-in engine: %s", e)
+        (log.info if e.gave_up else log.warning)("LLM unavailable, using the built-in engine: %s", e)
         await turn.emit("reset", {})  # drop any half-written text
         turn.cards.clear()
         return await builtin.respond(turn), "built-in"
