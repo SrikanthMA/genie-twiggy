@@ -128,6 +128,14 @@ Each call creates a new user with that profile. `diet` is `veg`, `jain`, `eggeta
 
 ## Connect an MCP client
 
+**Claude (Desktop or claude.ai), as a custom connector.** Add a custom connector with the URL
+`https://genie-t3sj.onrender.com/mcp`, sign-in method **API key**, the token from Profile → Create access token, sent as
+**Authorization: Bearer**. Tested on 26 December 2026 against the live site:
+
+![Claude using Genie's MCP tools: it searches for veg biryani in Hyderabad, lists four restaurants, notes the saved address is about 500 km away and that every dish contains tree nuts](docs/mcp-in-claude.png)
+
+The server takes the token as `Authorization: Bearer <token>`, as a bare `Authorization: <token>`, or as `X-API-Key: <token>`.
+
 **MCP Inspector**
 
 ```bash
@@ -161,8 +169,8 @@ Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_or
 `cancel_order`. A refusal is a tool error carrying `{"error": {"code", "message", "details"}}`, for example `ALLERGEN_CONFLICT`,
 `RESTAURANT_CLOSED`, `CART_CHANGED` or `HIGH_VALUE_APPROVAL_REQUIRED`.
 
-What has been tested: the official Python SDK client, MCP Inspector and `mcp-remote` against a local server. The Claude
-Desktop and Cursor apps themselves have not been tried yet.
+What has been tested: Claude Desktop as a custom connector against the live site (screenshot above), and the official
+Python SDK client, MCP Inspector and `mcp-remote` against a local server. Cursor has not been tried yet.
 
 ## Tests
 
