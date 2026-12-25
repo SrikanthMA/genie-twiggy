@@ -248,3 +248,9 @@ def test_the_token_is_accepted_however_a_client_sends_it(base):
         assert httpx.post(f"{base}/mcp", json=hello, headers={**accept, **header}).status_code == 200, header
     for header in ({}, {"Authorization": "Bearer twg_mcp_wrong"}, {"X-API-Key": "nope"}, {"Authorization": "Basic abc"}):
         assert httpx.post(f"{base}/mcp", json=hello, headers={**accept, **header}).status_code == 401, header
+
+
+def test_uptime_pingers_get_200_for_head(base):
+    # UptimeRobot and similar checkers send HEAD; a 405 would mark the site as down.
+    assert httpx.head(base + "/api/health").status_code == 200
+    assert httpx.get(base + "/api/health").status_code == 200

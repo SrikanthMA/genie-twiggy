@@ -87,7 +87,7 @@ async def validation_error(_: Request, e: RequestValidationError) -> JSONRespons
     return JSONResponse(CommerceError("INVALID_INPUT", message, 422, fields=fields).as_dict(), status_code=422)
 
 
-@app.get("/api/health")
+@app.api_route("/api/health", methods=["GET", "HEAD"])  # uptime pingers send HEAD
 def health() -> dict:
     with session_scope() as db:
         db.execute(text("select 1"))
@@ -106,7 +106,7 @@ for path in ("/mcp", "/mcp/"):
 if settings.frontend_dist.is_dir():
     app.mount("/assets", StaticFiles(directory=settings.frontend_dist / "assets"), name="assets")
 
-    @app.get("/{path:path}", include_in_schema=False)
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def spa(path: str):
         # MCP clients probe /.well-known; they must get a 404, not a web page.
         if path.startswith(("api/", ".well-known/", "mcp")):
