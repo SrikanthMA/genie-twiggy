@@ -23,9 +23,10 @@ from .session import ToolRefused, Turn
 
 
 class LLMUnavailable(Exception):
-    def __init__(self, message: str, retryable: bool = False, wait: float | None = None):
+    def __init__(self, message: str, retryable: bool = False, wait: float | None = None, limited: str = ""):
         super().__init__(message)
         self.retryable, self.wait = retryable, wait
+        self.limited = limited  # "day" when the provider's daily quota is used up, "minute" for any other rate limit
 
 
 @dataclass
@@ -109,20 +110,35 @@ PRESENT = {
 }
 
 
+def _brief(text: str | None, limit: int) -> str:
+    """The first sentences of a description that fit in limit characters. Free model tiers cap tokens per minute,
+    and the tools' full descriptions are written for outside agents; Genie's rules already live in SYSTEM and in code."""
+    text = " ".join((text or "").split())
+    out = ""
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if out and len(out) + len(sentence) + 1 > limit:
+            break
+        out = f"{out} {sentence}".strip()
+    return out[:limit]
+
+
 def _schema(node: Any) -> Any:
-    """Reduce JSON Schema to the subset every provider accepts: no anyOf-null, titles or defaults."""
+    """Reduce JSON Schema to the subset every provider accepts: no anyOf-null, titles or defaults; short descriptions."""
     if isinstance(node, dict):
         options = [o for o in node.get("anyOf", []) if o.get("type") != "null"]
         if len(options) == 1:
             node = {**{k: v for k, v in node.items() if k != "anyOf"}, **options[0]}
-        return {k: _schema(v) for k, v in node.items() if k not in ("title", "default", "additionalProperties")}
+        out = {k: _schema(v) for k, v in node.items() if k not in ("title", "default", "additionalProperties", "description")}
+        if isinstance(node.get("description"), str):
+            out["description"] = _brief(node["description"], 90)
+        return out
     return [_schema(x) for x in node] if isinstance(node, list) else node
 
 
 async def tool_specs(client) -> list[dict]:
     listed = await client.list_tools()
     specs = [
-        {"type": "function", "function": {"name": x.name, "description": x.description, "parameters": _schema(x.input_schema)}}
+        {"type": "function", "function": {"name": x.name, "description": _brief(x.description, 220), "parameters": _schema(x.input_schema)}}
         for x in listed.tools
     ]
     return [*specs, PRESENT]
@@ -164,12 +180,15 @@ async def _stream(http: httpx.AsyncClient, messages: list, tools: list | None, t
     try:
         async with http.stream("POST", s.llm_base_url.rstrip("/") + "/chat/completions", json=body) as resp:
             if resp.status_code != 200:
-                detail = (await resp.aread())[:300].decode("utf-8", "replace")
+                raw = (await resp.aread())[:4000].decode("utf-8", "replace")
                 wait = resp.headers.get("retry-after", "")
+                # A used-up daily quota will not clear in seconds, so retrying only keeps the customer waiting.
+                daily = resp.status_code == 429 and bool(re.search(r"per ?day|requests_per_day|\bRPD\b", raw, re.I))
                 raise LLMUnavailable(
-                    f"HTTP {resp.status_code}: {detail}",
-                    retryable=resp.status_code in (408, 429, 500, 502, 503, 504),
+                    f"HTTP {resp.status_code}: {raw[:300]}",
+                    retryable=resp.status_code in (408, 429, 500, 502, 503, 504) and not daily,
                     wait=float(wait) if wait.replace(".", "", 1).isdigit() else None,
+                    limited="day" if daily else "minute" if resp.status_code == 429 else "",
                 )
             async for line in resp.aiter_lines():
                 if not line.startswith("data:") or line[5:].strip() == "[DONE]":

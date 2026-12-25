@@ -349,14 +349,18 @@ def delete_memory(db: DB, user: CurrentUser) -> dict:
 
 
 # --- Group orders -----------------------------------------------------------------------
-# The host owns the cart, its safety rules, the preview and the payment decision.
-# A guest holds only the link: they can see the menu and the items, and add to them.
+# The host owns the cart, the preview and the payment decision. A guest holds only the link: they can see the menu and
+# the items, and add to them. Each guest can state their own diet and allergies: their dishes are then checked against
+# those, and the host's dishes against the host's profile. A guest who states nothing gets the host's rules.
 
 
 class GuestItemIn(BaseModel):
     guest_name: str = Field(min_length=1, max_length=40)
     dish_id: str
     quantity: int = Field(1, ge=1, le=10)
+    diet: str | None = Field(None, description="The guest's own diet. With allergens, makes this dish checked for them")
+    allergens: list[str] | None = Field(None, max_length=20)
+    _diet = field_validator("diet")(lambda v: safety.normalize_diet(v) if v else None)
 
     @field_validator("guest_name")
     @classmethod
@@ -390,33 +394,49 @@ def _group(db: Session, code: str) -> tuple[User, Cart]:
     return db.get(User, cart.user_id), cart
 
 
-def _group_view(db: Session, code: str) -> dict:
+def _group_view(db: Session, code: str, diet: str | None = None, allergens: list[str] | None = None) -> dict:
     host, cart = _group(db, code)
     out = carts.cart_out(db, host, cart)
-    m = catalog.get_menu(db, host, cart.restaurant_id, only_compatible=True, exclude_allergens=cart.extra_allergens)
+    m = catalog.get_menu(db, host, cart.restaurant_id)
+    avoid = set(safety.normalize_allergens(allergens))
+
+    def fits(d) -> dict:
+        # Checked against the guest's own diet and allergies when they gave them. Without them the host's rules
+        # apply, and the guest sees only "not available here", nothing about the host's health.
+        if diet:
+            clash = safety.conflicts(d, diet, avoid)
+            return {"fits": not clash, "why": " ".join(c.message for c in clash)}
+        return {"fits": d.compatible, "why": "" if d.compatible else "Not available in this group order."}
+
     # Nothing about the host beyond a first name: no address, diet, allergens or budget.
     return {
         "host": host.name.split(" ")[0],
         "restaurant": m.restaurant.model_dump(include={"id", "name", "cuisine", "rating", "city"}),
         "items": [i.model_dump(include={"dish_id", "name", "quantity", "unit_price", "added_by"}) for i in out.items],
         "total": out.total,
-        "dishes": [d.model_dump(exclude={"compatible", "conflicts", "eta_minutes"}) for d in m.dishes],
+        "dishes": [{**d.model_dump(exclude={"compatible", "conflicts", "eta_minutes"}), **fits(d)} for d in m.dishes],
     }
 
 
 @router.get("/group/{code}")
-def view_group(code: str, db: DB) -> dict:
-    return _group_view(db, code)
+def view_group(
+    code: str, db: DB, diet: str | None = None, allergens: Annotated[list[str] | None, Query()] = None
+) -> dict:
+    return _group_view(db, code, safety.normalize_diet(diet) if diet else None, allergens)
 
 
 @router.post("/group/{code}/items", dependencies=[rate_limit("group", 60, 60)])
 def add_to_group(code: str, body: GuestItemIn, db: DB) -> dict:
     host, cart = _group(db, code)
+    own = (body.diet, safety.normalize_allergens(body.allergens)) if body.diet else None
     try:
-        carts.add_item(db, host, body.dish_id, body.quantity, contributor=body.guest_name)
+        carts.add_item(db, host, body.dish_id, body.quantity, contributor=body.guest_name, guest_profile=own)
     except CommerceError as e:
         db.rollback()
         if e.code in ("ALLERGEN_CONFLICT", "ALLERGEN_UNVERIFIED", "DIET_CONFLICT"):
+            if e.details.get("eater") == body.guest_name:
+                raise  # the guest's own diet or allergy: tell them exactly why
+            # Anyone else's (the host's, when the guest gave no profile): no detail, so guests can't probe it.
             raise CommerceError("NOT_ALLOWED_HERE", "That dish can't go in this group order.", 422) from None
         raise
-    return _group_view(db, code)
+    return _group_view(db, code, *(own or (None, None)))

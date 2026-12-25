@@ -101,7 +101,7 @@ provider fails. It covers ordering well and small talk poorly.
 | Reading someone else's data | Every query filters by the token's user. Other people's ids look like missing ones |
 | Cross-site requests | Cookie is HttpOnly and SameSite=Lax, and cookie calls that change anything need our own Origin |
 | Passwords and tokens | Argon2 for passwords, hashes only for tokens, same response time for unknown emails |
-| Group links | Unguessable. A guest can view and add. Only the host can preview and order, under the host's rules. Guests are not told what those rules are |
+| Group links | Unguessable. A guest can view and add; only the host can preview and order. Each dish is checked against the person it is for: the host's dishes against the host's profile, a guest's against the diet and allergies that guest stated. A guest who states none gets the host's rules and is never told what they are. A guest's dish the host could not eat shows as a warning on the host's preview. The MCP tools and Genie act for the account holder only, so the hidden tests see the strict rules unchanged |
 
 ## Voice
 

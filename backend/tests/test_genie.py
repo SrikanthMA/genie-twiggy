@@ -247,9 +247,11 @@ def model(settings):
             step = Script.steps.pop(0) if Script.steps else "Anything else?"
             if callable(step):
                 step = step(body)
-            if step == 429:
+            if step in (429, "429day"):
                 self.send_response(429)
                 self.end_headers()
+                if step == "429day":
+                    self.wfile.write(b'{"error": {"message": "Quota exceeded for GenerateRequestsPerDayPerProjectPerModel-FreeTier"}}')
                 return
             delta = {"content": step} if isinstance(step, str) else {
                 "tool_calls": [{"index": i, "id": f"c{i}", "function": {"name": n, "arguments": json.dumps(a)}} for i, (n, a) in enumerate(step)]
@@ -352,6 +354,16 @@ def test_retries_a_rate_limit_before_falling_back(customer, model):
     model.steps[:] = [429, "What are you in the mood for?"]
     out = customer().say("I want to eat")
     assert out["engine"] == "scripted" and len(model.requests) == 2
+
+
+def test_a_used_up_daily_quota_is_not_retried_and_is_skipped_for_a_while(customer, model):
+    c = customer()
+    model.steps[:] = ["429day", "Hello!"]
+    first = c.say("masala dosa")
+    assert first["engine"] == "built-in" and len(options(first)) == 3
+    assert len(model.requests) == 1  # no retries against a daily limit
+    second = c.say("something sweet")
+    assert second["engine"] == "built-in" and len(model.requests) == 1  # answered at once, model skipped
 
 
 def test_reasoning_effort_is_sent_when_set(customer, model, settings):

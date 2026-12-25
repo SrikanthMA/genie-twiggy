@@ -25,7 +25,8 @@ def cart_fingerprint(user: User, cart: Cart) -> str:
     """Everything the customer saw and agreed to. Any change makes old confirmations useless."""
     payload = {
         "restaurant": cart.restaurant_id,
-        "items": sorted((i.dish_id, i.quantity, i.dish.price) for i in cart.items),
+        "items": sorted((i.dish_id, i.quantity, i.dish.price, sorted(i.contributors.items())) for i in cart.items),
+        "guests": cart.guests or {},
         "address": [user.city, user.address_line, user.lat, user.lng],
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -35,7 +36,7 @@ def _validate_cart(user: User, cart: Cart) -> int:
     if not cart.items:
         raise CommerceError("CART_EMPTY", "The cart is empty. Add a dish first.", 409)
     for item in cart.items:
-        carts.check_dish(user, cart, item.dish)
+        carts.check_dish(user, cart, item.dish, eaters=sorted(item.contributors) or ("",))
     return sum(i.dish.price * i.quantity for i in cart.items)
 
 
@@ -66,12 +67,27 @@ def preview(
         warnings.append(f"₹{total} is over your budget of ₹{user.default_budget}, so you will be asked to approve going over it.")
     if high:
         warnings.append(f"₹{total} is above ₹{s.high_value_threshold:,}, so you will be asked to approve it twice.")
+    warnings += _for_friends(user, cart)
     return PreviewOut(
         confirmation_id=conf.id, expires_at=conf.expires_at, expires_in_seconds=s.confirmation_ttl_seconds, cart=out,
         total=total, eta_minutes=out.eta_minutes, delivery_address=user.address_line, warnings=warnings,
         requires_high_value_approval=high, requires_budget_approval=out.over_budget,
         next_step="Show this preview to the customer and wait for an explicit yes. Only then call place_order.",
     )  # fmt: skip
+
+
+def _for_friends(user: User, cart) -> list[str]:
+    """Group orders: a friend's dish that the host could not eat comes in the same delivery, so the host is told."""
+    out = []
+    for item in cart.items:
+        friends = sorted(n for n in item.contributors if n and carts.profile_for(user, cart, n))
+        if not friends or "" in item.contributors:
+            continue
+        clash = safety.conflicts(item.dish, user.diet, set(user.allergens) | set(cart.extra_allergens))
+        if clash:
+            why = " ".join(c.message for c in clash).replace("which you are avoiding", "which you avoid")
+            out.append(f"For {' and '.join(friends)}, not you: {why} It comes in the same delivery, so keep it apart.")
+    return out
 
 
 def place(

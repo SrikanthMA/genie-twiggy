@@ -18,6 +18,7 @@ import uvicorn  # noqa: E402
 from mcp import Client  # noqa: E402
 from mcp.client.streamable_http import streamable_http_client  # noqa: E402
 
+from app.agent import api as genie_api  # noqa: E402
 from app.api import deps  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.main import app  # noqa: E402
@@ -41,6 +42,7 @@ def base() -> str:
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     deps._hits.clear()
+    genie_api._COOL["until"] = 0.0
 
 
 @pytest.fixture

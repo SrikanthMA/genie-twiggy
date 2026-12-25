@@ -10,6 +10,7 @@
 import asyncio
 import json
 import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Literal
@@ -104,16 +105,24 @@ def _save(conversation_id: str, said: str, turn: Turn, reply: str) -> None:
 _LABEL = {"choose": "I'll take this one", "confirm": "Yes, place the order", "preview": "Review my order"}
 
 
+# After the provider says it is rate-limited, Genie skips it for a while and answers at once with the built-in
+# engine, instead of making every customer wait through retries that will fail. One process, so a module value.
+_COOL = {"until": 0.0}
+COOL_MINUTE_S, COOL_DAY_S = 60, 900
+
+
 async def _drive(turn: Turn, history: list[dict], usage: llm.Usage) -> tuple[str, str]:
     """Pick the driver. Returns (reply, engine)."""
     s = get_settings()
     # Buttons, and a yes or no to a question code asked, need no model.
     by_code = bool(turn.action) or (turn.s["awaiting"] and turn.yes)
-    if by_code or not s.llm_on:
+    if by_code or not s.llm_on or time.monotonic() < _COOL["until"]:
         return await builtin.respond(turn), "built-in"
     try:
         return await llm.respond(turn, history, usage), s.llm_model
     except llm.LLMUnavailable as e:
+        if e.limited:
+            _COOL["until"] = time.monotonic() + (COOL_DAY_S if e.limited == "day" else COOL_MINUTE_S)
         log.warning("LLM unavailable, using the built-in engine: %s", e)
         await turn.emit("reset", {})  # drop any half-written text
         turn.cards.clear()

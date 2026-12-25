@@ -137,7 +137,7 @@ def test_group_order(customer, base, pick, dishes):
     assert page.status_code == 200
     for private in ("MG Road", "allergens_avoided", "budget", "email", "confirmation"):
         assert private not in page.text
-    other = next(d for d in page.json()["dishes"] if d["id"] != first["id"])
+    other = next(d for d in page.json()["dishes"] if d["id"] != first["id"] and d["fits"])
     r = httpx.post(f"{base}/api/group/{code}/items", json={"guest_name": "Ravi", "dish_id": other["id"], "quantity": 2})
     assert r.status_code == 200 and r.json()["items"][1]["added_by"] == {"Ravi": 2}
     # The host previewed before Ravi joined, so that confirmation no longer works.
@@ -161,3 +161,58 @@ def test_memory_can_be_seen_paused_and_forgotten(customer, base, pick):
     httpx.patch(f"{base}/api/me", headers=c.headers, json={"memory_enabled": True})
     httpx.delete(f"{base}/api/memory", headers=c.headers)
     assert c.get("/api/memory").json()["usuals"] == []
+
+
+def _group_with(host, base, dish_id) -> str:
+    host.tool("add_to_cart", dish_id=dish_id)
+    return httpx.post(f"{base}/api/group", headers=host.headers).json()["code"]
+
+
+def test_a_friend_can_order_what_the_host_is_allergic_to(customer, base, dishes):
+    # Host avoids dairy; Ravi does not. Ravi's paneer is checked against Ravi, and the host is told at preview.
+    home = next(d for d in dishes if d["r"]["city"] == "Bengaluru" and d["r"]["is_open"] and "dairy" in d["allergens"]
+                and d["veg_type"] == "veg" and any(o["restaurant_id"] == d["restaurant_id"] and "dairy" not in o["allergens"]
+                and o["veg_type"] == "veg" for o in dishes))  # fmt: skip
+    mine = next(o for o in dishes if o["restaurant_id"] == home["restaurant_id"] and "dairy" not in o["allergens"] and o["veg_type"] == "veg")
+    host = customer(diet="veg", allergens=["dairy"])
+    code = _group_with(host, base, mine["id"])
+    ravi = {"guest_name": "Ravi", "diet": "veg", "allergens": []}
+
+    page = httpx.get(f"{base}/api/group/{code}", params={"diet": "veg"}).json()
+    assert next(d for d in page["dishes"] if d["id"] == home["id"])["fits"]
+    r = httpx.post(f"{base}/api/group/{code}/items", json={**ravi, "dish_id": home["id"]})
+    assert r.status_code == 200, r.text
+
+    preview = host.tool("preview_order")
+    assert any("For Ravi, not you" in w and "dairy" in w for w in preview["warnings"])
+    # The host still can't have it themselves, through the cart, MCP or Genie.
+    assert host.code("add_to_cart", dish_id=home["id"]) == "ALLERGEN_CONFLICT"
+    assert host.code("add_to_cart", dish_id=home["id"], quantity=1, mode="set") == "ALLERGEN_CONFLICT"
+    order = host.tool("place_order", confirmation_id=host.tool("preview_order")["confirmation_id"])
+    assert {i["dish_id"] for i in order["items"]} == {mine["id"], home["id"]}
+
+
+def test_a_friends_own_allergy_is_enforced_and_explained(customer, base, dishes):
+    nut = next(d for d in dishes if d["r"]["city"] == "Bengaluru" and d["r"]["is_open"] and "peanut" in d["allergens"])
+    safe = next(o for o in dishes if o["restaurant_id"] == nut["restaurant_id"] and not o["allergens"] and o["veg_type"] == "veg")
+    host = customer()
+    code = _group_with(host, base, safe["id"])
+    r = httpx.post(f"{base}/api/group/{code}/items", json={"guest_name": "Asha", "diet": "nonveg", "allergens": ["peanuts"], "dish_id": nut["id"]})
+    assert r.json()["error"]["code"] == "ALLERGEN_CONFLICT" and "peanut" in r.json()["error"]["message"]
+    # Asha adds something safe, then says she avoids it after all: refused, her dish was checked again.
+    ok = httpx.post(f"{base}/api/group/{code}/items", json={"guest_name": "Asha", "diet": "nonveg", "allergens": [], "dish_id": nut["id"]})
+    assert ok.status_code == 200
+    r = httpx.post(f"{base}/api/group/{code}/items", json={"guest_name": "Asha", "diet": "nonveg", "allergens": ["peanut"], "dish_id": safe["id"]})
+    assert r.json()["error"]["code"] == "ALLERGEN_CONFLICT"
+
+
+def test_a_friend_who_states_nothing_gets_the_hosts_rules(customer, base, dishes):
+    nut = next(d for d in dishes if d["r"]["city"] == "Bengaluru" and d["r"]["is_open"] and "peanut" in d["allergens"])
+    safe = next(o for o in dishes if o["restaurant_id"] == nut["restaurant_id"] and not o["allergens"] and o["veg_type"] == "veg")
+    host = customer(allergens=["peanut"])
+    code = _group_with(host, base, safe["id"])
+    page = httpx.get(f"{base}/api/group/{code}").json()
+    shown = next(d for d in page["dishes"] if d["id"] == nut["id"])
+    assert not shown["fits"] and "peanut" not in shown["why"]
+    r = httpx.post(f"{base}/api/group/{code}/items", json={"guest_name": "Ravi", "dish_id": nut["id"]})
+    assert r.json()["error"]["code"] == "NOT_ALLOWED_HERE" and "peanut" not in r.text

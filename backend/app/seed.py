@@ -13,7 +13,7 @@ from .models import Dish, Restaurant
 
 # Columns added after the first release. create_all makes new tables but never changes existing ones,
 # so a database from an earlier version gets these added here.
-_ADDED = {"confirmations": {"budget_prompted_at": "TIMESTAMP"}}
+_ADDED = {"confirmations": {"budget_prompted_at": "TIMESTAMP"}, "carts": {"guests": "JSON"}}
 
 
 def _upgrade() -> None:

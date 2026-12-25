@@ -295,6 +295,14 @@ into it stops the turn so a bowl is easy to pick. Further down, the dishes spin 
 restaurant cards and the "You decide" notes rise into place as they scroll into view. With "reduce motion" turned on in
 the device settings, everything appears without moving.
 
+## Group orders
+
+The host opens a group from the cart and shares the link. Friends open it without an account, say what they eat and what
+they're allergic to, and add dishes. Each dish is checked against the person it is for: a friend's paneer is fine in the
+order of a host who avoids dairy, and the host's preview says "For Ravi, not you: … contains dairy … keep it apart". The
+host still can't add that dish for themselves, through the cart, the MCP tools or Genie. A friend who states nothing gets
+the host's rules, without being told what they are. Only the host previews and places the order.
+
 ## How Genie talks
 
 - **Tone.** It follows the customer: "yo bro, cheap food near me" gets "Say no more! Cheapest stuff close to you:", and a formal

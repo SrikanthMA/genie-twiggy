@@ -20,15 +20,30 @@ def load(db: Session, user: User, lock: bool = False) -> Cart:
     return cart
 
 
-def check_dish(user: User, cart: Cart, dish: Dish, extra: set[str] = frozenset()) -> None:
-    """The one gate every dish passes, on add, on preview and on placement."""
+def profile_for(user: User, cart: Cart, eater: str) -> tuple[str, set[str]] | None:
+    """The diet and allergens a dish is checked against: a group guest's own, when they stated them.
+    None means the host's, which is also the answer for anyone who did not state a profile."""
+    own = (cart.guests or {}).get(eater) if eater else None
+    return (own["diet"], set(own["allergens"])) if own else None
+
+
+def check_dish(user: User, cart: Cart, dish: Dish, extra: set[str] = frozenset(), eaters=("",)) -> None:
+    """The one gate every dish passes, on add, on preview and on placement.
+
+    eaters: who the dish is for. The account holder is "", and their profile plus any allergens named for this order
+    apply. A group-order guest's dish is checked against the profile that guest stated instead. A dish shared between
+    several people must suit every one of them."""
     r = dish.restaurant
-    found = safety.conflicts(dish, user.diet, set(user.allergens) | set(cart.extra_allergens) | extra)
-    if found:
-        raise CommerceError(
-            found[0].code, " ".join(c.message for c in found) + "", 422,
-            dish_id=dish.id, all_conflicts=[c.code for c in found],
-        )  # fmt: skip
+    for eater in eaters or ("",):
+        own = profile_for(user, cart, eater)
+        diet, avoid = own or (user.diet, set(user.allergens) | set(cart.extra_allergens) | extra)
+        found = safety.conflicts(dish, diet, avoid)
+        if found:
+            who = {"eater": eater} if own else {}
+            raise CommerceError(
+                found[0].code, " ".join(c.message for c in found) + "", 422,
+                dish_id=dish.id, all_conflicts=[c.code for c in found], **who,
+            )  # fmt: skip
     if not r.is_open:
         raise CommerceError("RESTAURANT_CLOSED", f"{r.name} is closed and cannot take orders.", 409, restaurant_id=r.id)
     if r.city != user.city:
@@ -47,6 +62,7 @@ def add_item(
     replace_cart: bool = False,
     exclude_allergens: list[str] | None = None,
     contributor: str = "",
+    guest_profile: tuple[str, list[str]] | None = None,
 ) -> CartOut:
     if quantity < 0 or (quantity == 0 and mode != "set"):
         raise CommerceError("INVALID_QUANTITY", "Quantity must be at least 1. Use mode=set with 0 to remove.", 422)
@@ -63,7 +79,16 @@ def add_item(
         return _finish(db, user, cart, f"Removed {dish.name}.")
 
     extra = set(safety.normalize_allergens(exclude_allergens))
-    check_dish(user, cart, dish, extra)
+    if contributor and guest_profile:
+        # A guest's own diet and allergens. If they change, every dish they already added must suit the new ones.
+        diet, allergens = guest_profile
+        cart.guests = {**(cart.guests or {}), contributor: {"diet": diet, "allergens": sorted(set(allergens))}}
+        for other in cart.items:
+            if other is not line and contributor in other.contributors:
+                check_dish(user, cart, other.dish, eaters=(contributor,))
+    # "set" hands the whole line to this person; "add" adds their share to whoever already has it.
+    eaters = {contributor} if mode == "set" else {contributor, *(line.contributors if line else {})}
+    check_dish(user, cart, dish, extra, eaters=sorted(eaters))
     if cart.items and cart.restaurant_id != dish.restaurant_id:
         if not replace_cart:
             current = db.get(Restaurant, cart.restaurant_id)
@@ -75,13 +100,14 @@ def add_item(
             )  # fmt: skip
         cart.items.clear()
         cart.extra_allergens = []
+        cart.guests = {contributor: cart.guests[contributor]} if contributor and contributor in (cart.guests or {}) else {}
         db.flush()
         line = None
     if extra - set(cart.extra_allergens):
         # Newly named allergens apply to what is already in the cart too.
         for other in cart.items:
             if other is not line:
-                check_dish(user, cart, other.dish, extra)
+                check_dish(user, cart, other.dish, extra, eaters=sorted(other.contributors) or ("",))
         cart.extra_allergens = sorted(set(cart.extra_allergens) | extra)
 
     total = quantity if mode == "set" or line is None else line.quantity + quantity
@@ -104,6 +130,7 @@ def _finish(db: Session, user: User, cart: Cart, message: str | None = None) -> 
     if not cart.items:
         cart.restaurant_id = None
         cart.extra_allergens = []
+        cart.guests = {}
     db.commit()
     return cart_out(db, user, cart, message)
 

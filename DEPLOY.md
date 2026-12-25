@@ -8,9 +8,8 @@ for the first build.
 
 ## 1. Get the keys
 
-- **Gemini**, for Genie's AI model: create a key at <https://aistudio.google.com/apikey>.
-- **Groq**, for voice transcription (optional): create a key at <https://console.groq.com/keys>. Without it, voice still works in
-  Chrome and Edge using the browser's own recognition.
+- **Groq**, for Genie's AI model and for voice: create a free key at <https://console.groq.com/keys>. The same key goes in
+  `LLM_API_KEY` and `STT_API_KEY`. (Gemini also works, but its free tier allows only about 20 requests a day.)
 
 Keep the keys to yourself. Don't paste them into chats, issues or code. They go only in your `.env` file and in Render's settings.
 
@@ -19,7 +18,9 @@ Keep the keys to yourself. Don't paste them into chats, issues or code. They go 
 In the project folder, open `.env` (copy `.env.example` if it isn't there) and set:
 
 ```
-LLM_API_KEY=your-gemini-key
+LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_MODEL=openai/gpt-oss-120b
+LLM_API_KEY=your-groq-key
 STT_BASE_URL=https://api.groq.com/openai/v1
 STT_API_KEY=your-groq-key
 ```
@@ -59,7 +60,7 @@ and check `.gitignore` before committing.
 
 1. In the Render dashboard choose **New**, then **Blueprint**, and pick the `genie-twiggy` repository.
 2. Render reads `render.yaml` and shows a web service called `genie` and a database called `genie-db`.
-3. Fill in `LLM_API_KEY` (Gemini) and `STT_API_KEY` (Groq, or leave it empty). Choose **Apply**.
+3. Fill in `LLM_API_KEY` and `STT_API_KEY` (both your Groq key). Choose **Apply**.
 4. The first build takes 5 to 10 minutes. When the service shows **Live**, open its address, something like
    `https://genie-xxxx.onrender.com`.
 

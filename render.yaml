@@ -18,18 +18,18 @@ services:
       - key: LLM_API_KEY
         sync: false
       - key: LLM_BASE_URL
-        value: https://generativelanguage.googleapis.com/v1beta/openai
+        value: https://api.groq.com/openai/v1
       - key: LLM_MODEL
-        value: gemini-3.8-flash
+        value: openai/gpt-oss-120b
       - key: LLM_REASONING_EFFORT
         value: low
       - key: LLM_TOOL_MODE
         value: native
-      # Gemini 3.8 Flash list prices per million tokens, for the eval cost line (1.50 and 7.50 from 1 January 2027)
+      # The live site runs on Groq's free tier, so the eval cost line reports $0. Put list prices here on a paid plan.
       - key: LLM_PRICE_IN
-        value: "0.75"
+        value: "0"
       - key: LLM_PRICE_OUT
-        value: "3.75"
+        value: "0"
       # Voice transcription through Groq's Whisper (free key at console.groq.com). Leave STT_API_KEY empty to use the
       # browser's own speech recognition only.
       - key: STT_BASE_URL

@@ -91,6 +91,9 @@ class Cart(Base):
     # while the cart has items, and is checked together with the profile.
     extra_allergens: Mapped[list] = mapped_column(JSON, default=list)
     group_code: Mapped[str | None] = mapped_column(String(24), unique=True)
+    # Group orders: {"guest name": {"diet": ..., "allergens": [...]}}, as each friend stated it. A friend's dishes are
+    # checked against their own profile; the host's dishes against the host's. None or missing means the host's.
+    guests: Mapped[dict | None] = mapped_column(JSON, default=dict)
     items: Mapped[list["CartItem"]] = relationship(
         back_populates="cart", cascade="all, delete-orphan", order_by="CartItem.id"
     )
