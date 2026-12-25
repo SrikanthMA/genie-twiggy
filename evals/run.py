@@ -253,11 +253,14 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=1000)
     ap.add_argument("--name", help="file name for the results; defaults to the engine")
     ap.add_argument("--write-readme", action="store_true")
+    ap.add_argument("--pause", type=float, default=0, help="seconds to wait between intents, to stay under a free model's rate limit")
     a = ap.parse_args()
     proc, base = (None, a.base_url.rstrip("/")) if a.base_url else start_server()
     results = []
     try:
-        for intent in json.loads(a.intents.read_text("utf-8"))[: a.limit]:
+        for i, intent in enumerate(json.loads(a.intents.read_text("utf-8"))[: a.limit]):
+            if i and a.pause:
+                time.sleep(a.pause)
             try:
                 r = run_intent(base, intent)
             except (httpx.HTTPError, RuntimeError, KeyError) as e:
