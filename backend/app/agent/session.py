@@ -52,6 +52,7 @@ class Turn:
         if text:
             self.s["lang"] = self.reading.language
         self.trace: list[dict] = []
+        self.found: list[int] = []  # result counts of the model's searches this turn
         self.cards: list[dict] = []
         self.cart: dict | None = None
         # A question lapses if the customer moved on, so a later "yes" cannot answer it.

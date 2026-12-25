@@ -379,6 +379,22 @@ def test_dishes_are_shown_even_when_the_model_only_describes_them(customer, mode
     assert len(options(out)) == 3 and "Dosa Junction is lovely" not in out["text"]
 
 
+def test_a_food_request_is_never_left_without_choices(customer, model):
+    model.steps[:] = ["Sure! Which city are you in, and any budget?"]
+    out = customer().say("chinese food, I am allergic to soy")
+    assert out["engine"] == "built-in" and len(options(out)) == 3
+
+
+def test_a_missing_dish_is_said_plainly_even_if_the_model_offers_others(customer, model):
+    model.steps[:] = [
+        [("search_restaurants", {"query": "prawn dosa"})],
+        [("search_restaurants", {"query": "dosa"})],
+        "Here are some dosas!",
+    ]
+    out = customer().say("prawn dosa please")
+    assert out["engine"] == "built-in" and "find prawn dosa" in out["text"] and len(options(out)) >= 1
+
+
 def test_reasoning_effort_is_sent_when_set(customer, model, settings):
     settings(llm_reasoning_effort="low")
     model.steps[:] = ["Hello!"]

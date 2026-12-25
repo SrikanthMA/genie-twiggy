@@ -277,14 +277,16 @@ _SHOWN = ("options", "preview", "order", "high_value")
 
 
 def _showed_nothing(t: Turn) -> bool:
-    """The customer named food, the model looked, and the turn ends with no dish to pick, no cart change and no question
-    of code's. Some models describe dishes in prose or give up after a refusal; then code shows the choices instead."""
+    """Code takes the turn when the customer named food and the model's answer leaves them without a clear next step:
+    no dish to pick (some models describe dishes in prose, ask a needless question, or give up after a refusal), or the
+    named dish does not exist and the model offered others without saying so. The built-in engine then says plainly what
+    is and isn't available and shows the closest safe choices."""
     changed = any(c["name"] in ("add_to_cart", "preview_order", "place_order", "cancel_order", "track_order") for c in t.trace)
-    looked = any(c["name"] in ("search_restaurants", "get_menu") for c in t.trace)
-    return (
-        t.reading.searchable and looked and not changed and not t.s["awaiting"]
-        and not any(c["kind"] in _SHOWN for c in t.cards)
-    )  # fmt: skip
+    if not t.reading.searchable or changed or t.s["awaiting"]:
+        return False
+    shown = any(c["kind"] in _SHOWN for c in t.cards)
+    missing = bool(t.reading.dish_words) and bool(t.found) and t.found[0] == 0  # the first search is for what they named
+    return not shown or missing
 
 
 async def _patient(http: httpx.AsyncClient, messages: list, tools: list | None, t: Turn, usage: Usage, show: bool = True) -> dict:
@@ -322,7 +324,10 @@ async def _execute(t: Turn, fn: dict) -> str:
             choices = [c for c in args.get("choices", []) if isinstance(c, dict) and c.get("dish_id")]
             shown = await t.present([c["dish_id"] for c in choices], [str(c.get("reason", ""))[:90] for c in choices])
             return json.dumps({"shown": [o["dish_id"] for o in shown], "next": "Ask which one they would like, then stop."})
-        return _compact(fn["name"], await t.call(fn["name"], args, by_model=True))
+        result = await t.call(fn["name"], args, by_model=True)
+        if fn["name"] == "search_restaurants":
+            t.found.append(result.get("count", 0))
+        return _compact(fn["name"], result)
     except ToolRefused as e:
         if e.code == "HIGH_VALUE_APPROVAL_REQUIRED":
             t.s["pending"] = {**t.s["pending"], "asked_high": True, "turn": t.s["turn"]}
