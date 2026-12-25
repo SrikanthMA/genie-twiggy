@@ -26,10 +26,20 @@ def origin_ok(request: Request, require: bool = False) -> bool:
     return origin in allowed or urlsplit(origin).netloc == request.headers.get("host")
 
 
-def raw_token(request: Request) -> str | None:
-    header = request.headers.get("authorization", "")
+def header_token(request: Request) -> str | None:
+    """A token sent in a header. "Authorization: Bearer twg_..." is the standard; some clients send the token in
+    Authorization without "Bearer", or in X-API-Key. A header never comes from a browser on its own, so no CSRF check."""
+    header = request.headers.get("authorization", "").strip()
     if header[:7].lower() == "bearer ":
         return header[7:].strip()
+    if header.startswith("twg_"):
+        return header
+    return request.headers.get("x-api-key", "").strip() or None
+
+
+def raw_token(request: Request) -> str | None:
+    if token := header_token(request):
+        return token
     if request.method in ("GET", "HEAD") or origin_ok(request, require=True):
         return request.cookies.get(COOKIE)
     return None

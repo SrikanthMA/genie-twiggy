@@ -235,3 +235,16 @@ def test_over_budget_and_above_2000_are_each_approved(customer):
     assert c.code("place_order", confirmation_id=cid) == "OVER_BUDGET_APPROVAL_REQUIRED"
     assert c.code("place_order", confirmation_id=cid, budget_approved=True) == "HIGH_VALUE_APPROVAL_REQUIRED"
     assert c.tool("place_order", confirmation_id=cid, budget_approved=True, high_value_approved=True)["total"] == 2058
+
+
+def test_the_token_is_accepted_however_a_client_sends_it(base):
+    import httpx
+
+    token = httpx.post(f"{base}/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru"}).json()["token"]
+    hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+             "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}}  # fmt: skip
+    accept = {"Accept": "application/json, text/event-stream"}
+    for header in ({"Authorization": f"Bearer {token}"}, {"Authorization": token}, {"X-API-Key": token}):
+        assert httpx.post(f"{base}/mcp", json=hello, headers={**accept, **header}).status_code == 200, header
+    for header in ({}, {"Authorization": "Bearer twg_mcp_wrong"}, {"X-API-Key": "nope"}, {"Authorization": "Basic abc"}):
+        assert httpx.post(f"{base}/mcp", json=hello, headers={**accept, **header}).status_code == 401, header

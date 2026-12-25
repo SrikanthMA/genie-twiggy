@@ -18,7 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import Receive, Scope, Send
 
-from .api.deps import COOKIE, origin_ok
+from .api.deps import COOKIE, header_token, origin_ok
 from .db import session_scope
 from .errors import CommerceError
 from .models import User
@@ -254,8 +254,7 @@ class MCPEndpoint:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         request = Request(scope, receive)
-        header = request.headers.get("authorization", "")
-        raw = header[7:].strip() if header[:7].lower() == "bearer " else None
+        raw = header_token(request)
         if raw is None and origin_ok(request, require=True):
             raw = request.cookies.get(COOKIE)
         with session_scope() as db:
