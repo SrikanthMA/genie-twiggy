@@ -17,7 +17,7 @@ from .. import geo, safety
 from ..config import get_settings
 from ..db import session_scope
 from ..errors import CommerceError
-from ..models import AuthToken, Cart, User
+from ..models import AuthToken, Cart, Restaurant, User
 from ..schemas import CartOut, MenuOut, OrderOut, PreviewOut, SearchOut, UserOut
 from ..services import accounts, carts, catalog, memory, orders
 from .deps import COOKIE, DB, CurrentUser, rate_limit, raw_token
@@ -191,7 +191,10 @@ def _browser(request: Request, db: Session, city: str | None) -> User:
 
 
 @router.get("/cities")
-def cities() -> dict:
+def cities(db: DB) -> dict:
+    kitchens: dict[str, set[str]] = {}
+    for city, kitchen in db.execute(select(Restaurant.city, Restaurant.cuisine).distinct()):
+        kitchens.setdefault(city, set()).add(kitchen)
     return {
         "cities": [
             {"name": c, "localities": [{"name": n, "lat": p[0], "lng": p[1]} for n, p in places.items()]}
@@ -199,6 +202,7 @@ def cities() -> dict:
         ],
         "cuisines": catalog.CUISINES,
         "cuisine_groups": catalog.CUISINE_GROUPS,
+        "cuisines_by_city": {c: sorted(k) for c, k in kitchens.items()},  # so the site offers only what a city has
         "tracked_allergens": sorted(safety.KNOWN),
     }
 

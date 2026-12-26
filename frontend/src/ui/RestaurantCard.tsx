@@ -41,7 +41,7 @@ export function RestaurantCard({ r, lead = false, eager = false, reveal }: { r: 
           </p>
           {dishes.length > 1 && <span className="flex gap-1 pb-1.5" aria-hidden>{dishes.map((d, n) => <span key={d.id} className={`h-1 rounded-full transition-all duration-300 ${n === i ? "w-4 bg-saffron" : "w-1.5 bg-steel/60"}`} />)}</span>}
         </div>
-        {!r.is_open && <p className="absolute left-3 top-3 rounded bg-aubergine px-2.5 py-1 font-semibold text-steel">Closed now</p>}
+        {!r.is_open && <p className="absolute left-3 top-3 rounded bg-aubergine px-2.5 py-1 font-semibold text-steel">Closed today</p>}
       </div>
 
       <div className="mt-3 flex items-start justify-between gap-4">
@@ -52,7 +52,7 @@ export function RestaurantCard({ r, lead = false, eager = false, reveal }: { r: 
           <p className="mt-1 flex items-center gap-2 text-aubergine-soft"><CuisineIcon cuisine={r.cuisine} size="sm" />{r.cuisine}, from {rupees(r.price_from)}</p>
         </div>
         <div className="shrink-0 text-right leading-tight">
-          <p className={`font-semibold tabular-nums ${lead ? "text-2xl" : "text-lg"}`}>{r.eta_minutes} min</p>
+          {r.delivers === false ? <p className="font-semibold">Not in your city</p> : <p className={`font-semibold tabular-nums ${lead ? "text-2xl" : "text-lg"}`}>{r.eta_minutes} min</p>}
           <p className="mt-0.5"><Rating value={r.rating} /></p>
         </div>
       </div>

@@ -5,6 +5,7 @@ export type Dish = {
 export type Restaurant = {
   id: string; name: string; city: string; cuisine: string; rating: number; is_open: boolean; open_hours: string;
   price_band: number; distance_km: number; eta_minutes: number; description: string; description_filtered: boolean;
+  delivers: boolean;
 };
 export type Hit = Restaurant & { price_from: number; matching_dish_count: number; dishes: Dish[] };
 export type Search = { city: string; count: number; restaurants: Hit[]; excluded_for_safety: number; excluded_reasons: string[]; note: string | null };
@@ -43,4 +44,4 @@ export type Card =
   | { kind: "order"; data: Order }
   | { kind: "all"; data: { query: string; total: number; restaurants: number; max_price: number | null; groups: { name: string; items: Option[] }[] } };
 export type Trace = { name: string; args: Record<string, unknown>; ok: boolean; ms: number; summary: string };
-export type Places = { cities: { name: string; localities: { name: string; lat: number; lng: number }[] }[]; cuisines: string[]; tracked_allergens: string[] };
+export type Places = { cities: { name: string; localities: { name: string; lat: number; lng: number }[] }[]; cuisines: string[]; tracked_allergens: string[]; cuisines_by_city?: Record<string, string[]> };

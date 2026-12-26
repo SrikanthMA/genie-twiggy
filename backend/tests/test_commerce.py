@@ -70,6 +70,42 @@ def test_indian_groups_four_kitchens(base):
     assert kinds and kinds <= {"North Indian", "South Indian", "Biryani", "Street Food"} and len(kinds) > 1
 
 
+def _find(base, city, **params):
+    return httpx.get(f"{base}/api/restaurants", params={"city": city, **params}).json()
+
+
+def test_search_forgives_typos_but_not_dishes_that_do_not_exist(base):
+    got = _find(base, "Mumbai", query="chikn biryni")
+    assert got["count"] and got["note"] == "Showing results for “chicken biryani”."
+    assert all("Biryani" in d["name"] for h in got["restaurants"] for d in h["dishes"])
+    for missing in ("pizza", "pasta", "prawn dosa"):
+        assert _find(base, "Bengaluru", query=missing)["count"] == 0
+
+
+def test_search_reads_kannada_and_hindi_dish_names_and_never_returns_everything(base):
+    kannada = _find(base, "Bengaluru", query="ಮಸಾಲೆ ದೋಸೆ")
+    assert kannada["count"] and all("Dosa" in d["name"] for h in kannada["restaurants"] for d in h["dishes"])
+    assert _find(base, "Delhi", query="पनीर")["count"]
+    unknown = _find(base, "Bengaluru", query="ಏನಾದರೂ ಬೇಕು")
+    assert unknown["count"] == 0 and "Ask Genie" in unknown["note"]
+
+
+def test_an_empty_search_says_which_cities_have_it(base):
+    dish = _find(base, "Bengaluru", query="biryani")
+    assert dish["count"] == 0 and "Hyderabad" in dish["note"]
+    kitchen = _find(base, "Bengaluru", cuisine="Biryani")
+    assert kitchen["count"] == 0 and kitchen["note"].startswith("Twiggy has no Biryani restaurants in Bengaluru")
+    assert "Biryani" not in httpx.get(f"{base}/api/cities").json()["cuisines_by_city"]["Bengaluru"]
+
+
+def test_restaurants_in_another_city_say_they_do_not_deliver(customer):
+    c = customer()
+    there = c.tool("search_restaurants", city="Hyderabad", query="biryani")
+    assert there["restaurants"] and not any(h["delivers"] for h in there["restaurants"])
+    assert "Twiggy delivers within a city" in there["note"]
+    assert all(h["delivers"] for h in c.tool("search_restaurants", query="dosa")["restaurants"])
+
+
 def test_distance_sort_and_radius(base):
     near = httpx.get(f"{base}/api/restaurants", params={"city": "Pune", "sort_by": "distance", "limit": 20}).json()["restaurants"]
     kms = [h["distance_km"] for h in near]

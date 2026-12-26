@@ -1,3 +1,4 @@
+import difflib
 import re
 from functools import lru_cache
 
@@ -33,10 +34,17 @@ def normalize_cuisine(value: str) -> str | None:
     return _CUISINE_ALIASES.get(v)
 
 
+_SPELLINGS = {"biriyani": "biryani", "biriani": "biryani", "briyani": "biryani", "idly": "idli", "dosai": "dosa", "shrimp": "prawn"}
+
+
+def _words(text: str) -> list[str]:
+    words = [_SPELLINGS.get(w, w) for w in re.findall(r"[a-z0-9]+", text.lower())]
+    return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words]
+
+
 @lru_cache(maxsize=4096)
 def _tokens(text: str) -> frozenset[str]:
-    words = re.findall(r"[a-z0-9]+", text.lower().replace("biriyani", "biryani").replace("biriani", "biryani"))
-    return frozenset(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words)
+    return frozenset(_words(text))
 
 
 def distance_to(user: User, r: Restaurant) -> float:
@@ -53,16 +61,18 @@ def dish_out(d: Dish, travel: int, diet: str, allergens: set[str]) -> DishOut:
     )  # fmt: skip
 
 
-def _restaurant_fields(r: Restaurant, km: float, eta: int) -> dict:
+def _restaurant_fields(r: Restaurant, km: float, eta: int, user: User) -> dict:
     text, flagged = safety.clean_description(r.description)
     return dict(
         id=r.id, name=r.name, city=r.city, cuisine=r.cuisine, rating=r.rating, is_open=r.is_open,
         open_hours=r.open_hours, price_band=r.price_band, distance_km=round(km, 1), eta_minutes=eta,
-        description=text, description_filtered=flagged,
+        description=text, description_filtered=flagged, delivers=r.city == user.city,
     )  # fmt: skip
 
 
 _food_words: set[str] = set()
+_known_words: set[str] = set()  # dish, cuisine and restaurant-name words: what a search can match
+_INDIC = re.compile(r"[\u0900-\u097F\u0C80-\u0CFF]")
 
 
 def _is_food(db: Session, words: frozenset[str]) -> bool:
@@ -72,16 +82,31 @@ def _is_food(db: Session, words: frozenset[str]) -> bool:
     return words <= _food_words
 
 
-def _match(db: Session, dishes: list[Dish], query: str) -> tuple[list[Dish], str | None]:
-    """Narrow dishes by free text, most specific reading first.
+def _known(db: Session) -> set[str]:
+    if not _known_words:
+        _is_food(db, frozenset())
+        _known_words.update(_food_words)
+        for name, kitchen in db.execute(select(Restaurant.name, Restaurant.cuisine)):
+            _known_words.update(_tokens(name) | _tokens(kitchen))
+    return _known_words
 
-    Restaurant names are full of food words that say nothing about the menu ("Dosa Junction 7"
-    sells desserts), so a query made only of food words never matches on a restaurant's name.
-    """
-    want = frozenset(t for t in _tokens(query) if t not in _STOP)
-    if not want:
-        return dishes, None
 
+def _spelled(db: Session, words: list[str]) -> list[str] | None:
+    """The closest catalogue word for each misspelt one ("chiken biriyani" becomes "chicken biryani"), or None.
+    Only long-enough words that the catalogue does not know are changed, and only to a close match, so a dish that
+    really isn't sold ("pizza", "prawn dosa") still finds nothing rather than something else."""
+    known, out = _known(db), []
+    for w in words:
+        if w in known or w in _STOP or len(w) < 4 or w.isdigit():
+            out.append(w)
+        elif close := difflib.get_close_matches(w, known, n=1, cutoff=0.82):
+            out.append(close[0])
+        else:
+            return None
+    return out if out != words else None
+
+
+def _readings(db: Session, dishes: list[Dish], want: frozenset[str]) -> list[Dish]:
     def place(d: Dish) -> frozenset[str]:
         return _tokens(d.restaurant.name)
 
@@ -93,8 +118,53 @@ def _match(db: Session, dishes: list[Dish], query: str) -> tuple[list[Dish], str
     readings.append(lambda d: want <= _tokens(f"{d.name} {d.restaurant.cuisine}"))
     for fits in readings:
         if hits := [d for d in dishes if fits(d)]:
-            return hits, None
-    return [], f"Nothing on Twiggy here matches “{query.strip()[:60]}”."
+            return hits
+    return []
+
+
+def _match(db: Session, dishes: list[Dish], query: str) -> tuple[list[Dish], str | None]:
+    """Narrow dishes by free text, most specific reading first.
+
+    Restaurant names are full of food words that say nothing about the menu ("Dosa Junction 7"
+    sells desserts), so a query made only of food words never matches on a restaurant's name.
+    Hindi and Kannada words are read through Genie's lexicon, and a misspelt word is matched to the
+    closest catalogue word; the note then says what was searched.
+    """
+    raw, note = query.strip(), None
+    if _INDIC.search(raw):
+        from ..agent.language import canonical  # the agent package imports this module, so import late
+
+        words = [w for w in _words(canonical(raw)) if w in _known(db)]
+        if not words:
+            return [], "Search reads dish names, like dosa or biryani. To ask in Kannada or Hindi, use Ask Genie."
+        query, note = " ".join(words), f"Showing results for “{' '.join(words)}”."
+    words = [w for w in _words(query) if w not in _STOP]
+    if not words:
+        return dishes, None
+    if hits := _readings(db, dishes, frozenset(words)):
+        return hits, note
+    fixed = _spelled(db, words)
+    if fixed and (hits := _readings(db, dishes, frozenset(fixed))):
+        return hits, f"Showing results for “{' '.join(fixed)}”."
+    return [], f"Nothing on Twiggy here matches “{' '.join(fixed) if fixed else raw[:60]}”."
+
+
+def _elsewhere(db: Session, here: str, query: str | None, kitchens: tuple[str, ...] | None) -> list[str]:
+    """Other cities where this search would find something, so "no biryani in Bengaluru" can say where there is."""
+    found = []
+    for c in geo.CITIES:
+        if c == here:
+            continue
+        q = select(Dish).join(Restaurant).options(joinedload(Dish.restaurant)).where(Restaurant.city == c)
+        if kitchens:
+            q = q.where(Restaurant.cuisine.in_(kitchens))
+        if _match(db, list(db.scalars(q)), query or "")[0]:
+            found.append(c)
+    return found
+
+
+def _listed(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def search(
@@ -151,6 +221,14 @@ def search(
         q = q.where(Dish.spice_level <= max_spice)
 
     pool, note = _match(db, list(db.scalars(q)), query or "")
+    kitchens = CUISINE_GROUPS.get(kitchen, (kitchen,)) if kitchen else None
+    in_city = select(Restaurant.id).where(Restaurant.city == where)
+    if kitchens and not db.scalars(in_city.where(Restaurant.cuisine.in_(kitchens))).first():
+        others = _elsewhere(db, where, None, kitchens)
+        note = f"Twiggy has no {kitchen} restaurants in {where}" + (f". Try {_listed(others)}." if others else ".")
+    elif not pool and query and note and note.startswith("Nothing"):
+        if others := _elsewhere(db, where, query, kitchens):
+            note = note.replace("Nothing on Twiggy here", f"Nothing in {where}") + f" It is on Twiggy in {_listed(others)}."
 
     travel: dict[str, tuple[float, int]] = {}
     grouped: dict[str, list[DishOut]] = {}
@@ -184,7 +262,7 @@ def search(
             dishes.sort(key=lambda d: (d.eta_minutes, -d.rating))
         hits.append(
             RestaurantHit(
-                **_restaurant_fields(owners[rid], travel[rid][0], min(d.eta_minutes for d in dishes)),
+                **_restaurant_fields(owners[rid], travel[rid][0], min(d.eta_minutes for d in dishes), user),
                 price_from=min(d.price for d in dishes),
                 matching_dish_count=len(dishes),
                 dishes=dishes[:dishes_per_restaurant],
@@ -203,6 +281,9 @@ def search(
         note = "Dishes matched, but all of them conflict with this customer's diet or allergens. Offer an alternative."
     elif not hits and note is None:
         note = "No open restaurant matches these filters. Try a higher price, a longer time or another cuisine."
+    if hits and user.id and where != user.city:
+        away = f"These restaurants are in {where}. Twiggy delivers within a city, and this customer's address is in {user.city}."
+        note = f"{note} {away}" if note else away
     applied = {
         "city": where, "diet": user.diet, "avoiding": sorted(allergens), "query": query, "cuisine": kitchen,
         "max_price": max_price, "max_eta_minutes": max_eta_minutes, "min_rating": min_rating,
@@ -241,5 +322,5 @@ def get_menu(
     if r.city != user.city:
         notes.append(f"{r.name} is in {r.city}; it does not deliver to {user.city}.")
     return MenuOut(
-        restaurant=RestaurantOut(**_restaurant_fields(r, km, fastest)), dishes=dishes, note=" ".join(notes) or None
+        restaurant=RestaurantOut(**_restaurant_fields(r, km, fastest, user)), dishes=dishes, note=" ".join(notes) or None
     )

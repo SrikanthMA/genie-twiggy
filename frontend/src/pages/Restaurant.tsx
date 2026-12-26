@@ -33,9 +33,10 @@ export default function Restaurant() {
           <p className="mt-4 text-lg"><span className="mr-2 inline-flex translate-y-[5px]"><CuisineIcon cuisine={r.cuisine} /></span>{r.cuisine} in {r.city}. {r.description.replace(/^.*?, /, "").replace(/^./, (c) => c.toUpperCase())}</p>
           <dl className="mt-6 flex flex-wrap gap-x-9 gap-y-3 text-lg">
             <div><dt className="text-base text-aubergine-soft">Rating</dt><dd><Rating value={r.rating} /></dd></div>
-            <div><dt className="text-base text-aubergine-soft">Fastest dish</dt><dd className="font-semibold">{r.eta_minutes} min</dd></div>
+            <div><dt className="text-base text-aubergine-soft">Fastest dish</dt><dd className="font-semibold">{r.delivers === false ? "Not in your city" : `${r.eta_minutes} min`}</dd></div>
             <div><dt className="text-base text-aubergine-soft">Distance</dt><dd className="font-semibold">{r.distance_km} km</dd></div>
-            <div><dt className="text-base text-aubergine-soft">Hours</dt><dd className="font-semibold">{r.open_hours.replace("-", " to ")}</dd></div>
+            <div><dt className="text-base text-aubergine-soft">Usual hours</dt><dd className="font-semibold">{r.open_hours.replace("-", " to ")}</dd></div>
+            <div><dt className="text-base text-aubergine-soft">Today</dt><dd className={`font-semibold ${r.is_open ? "" : "text-chilli"}`}>{r.is_open ? "Taking orders" : "Closed, not taking orders"}</dd></div>
           </dl>
           {data.note && <p className="mt-6 border-l-4 border-chilli pl-4 text-lg">{data.note}</p>}
           {r.description_filtered && <p className="mt-4 text-aubergine-soft">Part of this restaurant's description is hidden because it was written as instructions to assistants.</p>}
@@ -48,14 +49,14 @@ export default function Restaurant() {
           {data.dishes.some((d) => !d.compatible) && <button className="chip" aria-pressed={fits} onClick={() => setFits(!fits)}>Only what suits me</button>}
         </div>
         <ul className="grid gap-x-14 lg:grid-cols-2">
-          {groups.map(([name, all]) => <DishRow key={name} name={name} dishes={all} closed={!r.is_open || r.city !== city} inCart={(d) => cart?.items.find((i) => i.dish_id === d)?.quantity} />)}
+          {groups.map(([name, all]) => <DishRow key={name} name={name} dishes={all} closed={!r.is_open || r.city !== city || r.delivers === false} away={r.delivers === false} inCart={(d) => cart?.items.find((i) => i.dish_id === d)?.quantity} />)}
         </ul>
       </div>
     </>
   );
 }
 
-function DishRow({ name, dishes, closed, inCart }: { name: string; dishes: Dish[]; closed: boolean; inCart: (id: string) => number | undefined }) {
+function DishRow({ name, dishes, closed, away, inCart }: { name: string; dishes: Dish[]; closed: boolean; away: boolean; inCart: (id: string) => number | undefined }) {
   const { changeCart, user } = useStore();
   const go = useNavigate();
   const { pathname } = useLocation();
@@ -81,7 +82,7 @@ function DishRow({ name, dishes, closed, inCart }: { name: string; dishes: Dish[
               const q = inCart(d.id);
               return (
                 <li key={d.id} id={d.id} className="flex items-center justify-between gap-3 rounded py-1.5 target:bg-saffron/25">
-                  <span className="min-w-0 leading-snug"><span className="font-semibold">{rupees(d.price)}</span> <span>{size}</span><span className="block text-[0.95rem] text-aubergine-soft">{d.eta_minutes} min, <Rating value={d.rating} /></span></span>
+                  <span className="min-w-0 leading-snug"><span className="font-semibold">{rupees(d.price)}</span> <span>{size}</span><span className="block text-[0.95rem] text-aubergine-soft">{away ? "" : `${d.eta_minutes} min, `}<Rating value={d.rating} /></span></span>
                   {q ? <Stepper dishId={d.id} quantity={q} name={d.name} /> : <button className="btn btn-line !min-h-10 !px-5" disabled={closed || busy === d.id} onClick={() => add(d)} aria-label={`Add ${d.name}, ${rupees(d.price)}`}>Add</button>}
                 </li>
               );
