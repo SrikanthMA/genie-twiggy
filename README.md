@@ -14,6 +14,37 @@ Three parts, one codebase:
 Genie orders through the MCP server like any outside assistant. There is no second ordering path. How it fits together, and
 why, is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Try it
+
+**Live:** https://genie-t3sj.onrender.com, with the MCP server at https://genie-t3sj.onrender.com/mcp.
+
+### Test logins
+
+- **Website, no email needed:** on the Log in page, choose **Continue as guest**. You get a fresh account (no diet limits, no
+  allergies, ₹500 budget) that lasts a week. Set a diet or allergies under Profile to see the guardrails at work.
+- **Website, your own account:** sign up with any email and password. There is no email check.
+- **MCP or API:** `POST https://genie-t3sj.onrender.com/api/eval/token` returns a bearer token for a new user with the profile
+  you send (see [Get a test token](#get-a-test-token)). Each call makes a separate user, so testers never share a cart.
+
+### Feature status
+
+| Feature | Status |
+|---|---|
+| Accounts and profile: diet, allergies, budget, address, city (M1) | Done |
+| Commerce API: search, menus, carts, preview, orders, tracking, cancel (M2) | Done |
+| MCP server, the eight tools, Streamable HTTP, bearer auth (M3) | Done, tested from Claude as a custom connector |
+| Genie: multi-turn, asks or acts, previews before ordering (M4) | Done; uses Groq `gpt-oss-120b`, with a rule-based fallback |
+| Guardrails in code: allergens, diet, single-use confirmation, budget, ₹2,000 second approval, injected text (M5) | Done; 15 trap checks pass on the live site (`evals/mcp_check.py`) |
+| Evals: 40 intents plus 20 held-out phrasings (M6) | Done; results and failures below |
+| English, Hindi, Hinglish, Kannada | Done, in chat and voice; search also reads Hindi and Kannada dish names |
+| Streaming replies with a readable tool trace (G1) | Done |
+| "Your usual" from memory (G2) | Done |
+| Live order tracking pushed into the chat (G3) | Done |
+| Voice ordering | Done; speech-to-text through Groq on the live site |
+| Group orders, with each friend's own diet and allergies | Done |
+| Preference memory and time-of-day suggestions | Done |
+| Search that forgives typos | Done; a dish Twiggy does not sell still finds nothing |
+
 ## Run it
 
 Needs Python 3.12+ and Node 20+.
@@ -327,7 +358,8 @@ Step-by-step instructions, including Windows, are in [DEPLOY.md](DEPLOY.md).
 **Render:** push this repository to GitHub, choose New, then Blueprint, and select it. `render.yaml` creates the service and a
 Postgres database and asks for `LLM_API_KEY` and, for voice, `STT_API_KEY`. The public address is picked up by itself. Free
 services sleep after 15 minutes without visitors and take about a minute to wake, so open the site before a demo or an
-automated test. Render's free database expires after 30 days.
+automated test, or keep it awake with an uptime monitor (the live site has one checking it every 5 minutes). Render's free
+database expires after 30 days; the live site uses a free Neon Postgres database instead, which does not.
 
 **Anywhere else that runs a Dockerfile** (Railway, Fly.io, Cloud Run): set `DATABASE_URL`, `PUBLIC_URL`, `COOKIE_SECURE=true`,
 `LLM_API_KEY` and optionally the `STT_` settings. The port comes from `PORT`.
