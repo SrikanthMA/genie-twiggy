@@ -267,6 +267,7 @@ async def respond(t: Turn, history: list[dict], usage: Usage) -> str:
                     raise LLMUnavailable("empty reply")
                 if _showed_nothing(t):
                     raise LLMUnavailable("the model named no dishes for a request that names food", gave_up=True)
+                await _preview_if_skipped(t)
                 return reply["content"].strip() + await _confirm_line(t)
             for call in reply["tool_calls"]:
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": await _execute(t, call["function"])})
@@ -287,6 +288,19 @@ def _showed_nothing(t: Turn) -> bool:
     shown = any(c["kind"] in _SHOWN for c in t.cards)
     missing = bool(t.reading.dish_words) and bool(t.found) and t.found[0] == 0  # the first search is for what they named
     return not shown or missing
+
+
+async def _preview_if_skipped(t: Turn) -> None:
+    """A changed cart is always previewed before a yes can mean anything. If the model added a dish and stopped without
+    calling preview_order, code calls it, so the customer sees the total and a yes has something to confirm."""
+    added = any(c["name"] == "add_to_cart" and c["ok"] for c in t.trace)
+    previewed = any(c["name"] == "preview_order" and c["ok"] for c in t.trace)
+    if not added or previewed or t.s["awaiting"] or not (t.cart and t.cart.get("items")):
+        return
+    try:
+        await t.call("preview_order", {})
+    except ToolRefused:
+        pass  # the model's own answer already explains what is in the way
 
 
 async def _patient(http: httpx.AsyncClient, messages: list, tools: list | None, t: Turn, usage: Usage, show: bool = True) -> dict:
@@ -417,6 +431,7 @@ async def _respond_prompted(t: Turn, history: list[dict], usage: Usage, tools: l
                 if not text:
                     raise LLMUnavailable("empty reply")
                 await t.emit("delta", {"text": text})
+                await _preview_if_skipped(t)
                 return text + await _confirm_line(t)
             if kind == "bad":
                 slips += 1

@@ -79,6 +79,8 @@ class Turn:
             s["max_total"] = r.max_total
         if r.max_eta:
             s["max_eta"] = r.max_eta
+        if r.dish_words or r.cuisine or r.restaurant:
+            s["qty"] = r.quantity  # "chicken biryani for two": a new food request sets how many, or resets it
 
     def after_order(self) -> None:
         keep = {k: self.s[k] for k in ("turn", "lang", "avoid", "veg", "jain", "tone")}
@@ -164,6 +166,8 @@ class Turn:
         s = self.s
         dish_id = str(args.get("dish_id", "")).upper()
         dish = s["seen"].get(dish_id)
+        if by_model and s["qty"] and not self.reading.quantity and args.get("quantity", 1) == 1 and args.get("mode") != "add":
+            args["quantity"] = s["qty"]  # the customer said how many when they asked; a model can drop it when they pick
         if (s["veg"] or s["jain"]) and dish:
             stated = "jain" if s["jain"] else "veg"
             if not safety.diet_allows(stated, _Dish(dish)):

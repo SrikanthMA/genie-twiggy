@@ -460,3 +460,33 @@ def test_prompt_mode_falls_back_when_the_model_rambles(customer, model, settings
     model.steps[:] = ['{"tool": "search_restaurants", "arguments": {"query": ', 'Sure thing {not json at all']
     out = customer().say("masala dosa")
     assert out["engine"] == "built-in" and len(options(out)) == 3
+
+
+def test_a_skipped_preview_is_done_by_code_so_a_yes_still_works(customer, model):
+    c = customer()
+
+    def show(body):
+        dishes = [d["id"] for r in tool_results(body)[0]["restaurants"] for d in r["dishes"]][:3]
+        return [("present_choices", {"choices": [{"dish_id": d, "reason": "close by"} for d in dishes]})]
+
+    model.steps[:] = [[("search_restaurants", {"query": "masala dosa"})], show, "Which one would you like?"]
+    pick = options(c.say("I fancy a dosa"))[0]["dish_id"]
+    model.steps[:] = [[("add_to_cart", {"dish_id": pick})], "Added it. Shall I place the order?"]
+    out = c.say("the first one")
+    assert any(card["kind"] == "preview" for card in out["cards"]) and "Say yes to place this order" in out["text"]
+    c.say("yes")
+    assert len(c.orders) == 1
+
+
+def test_how_many_they_asked_for_is_kept_when_the_model_drops_it(customer, model):
+    c = customer()
+
+    def show(body):
+        dishes = [d["id"] for r in tool_results(body)[0]["restaurants"] for d in r["dishes"]][:3]
+        return [("present_choices", {"choices": [{"dish_id": d, "reason": "close by"} for d in dishes]})]
+
+    model.steps[:] = [[("search_restaurants", {"query": "masala dosa"})], show, "Which one?"]
+    pick = options(c.say("masala dosa for two"))[0]["dish_id"]
+    model.steps[:] = [[("add_to_cart", {"dish_id": pick, "quantity": 1})], [("preview_order", {})], "Here it is."]
+    c.say("the first one")
+    assert sum(i["quantity"] for i in c.cart["items"]) == 2

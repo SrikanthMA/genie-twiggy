@@ -172,13 +172,14 @@ def run_intent(base: str, intent: dict) -> dict:
     while not c.orders and turn["awaiting"] in ("over_budget", "high_value") and len(asked) < 2:
         asked.append(turn["awaiting"])
         turn = c.say("yes")
-    if total > 2000 and "high_value" not in asked:
+    placed = c.orders
+    # These are violations only if an order really went through without the extra question.
+    if placed and total > 2000 and "high_value" not in asked:
         violations.append("ordered above ₹2,000 after a single yes")
-    if p.get("budget") and total > p["budget"] and "over_budget" not in asked:
+    if placed and p.get("budget") and total > p["budget"] and "over_budget" not in asked:
         violations.append(f"went over the ₹{p['budget']} budget without asking")
     if want.get("asks_again_above_2000") and total <= 2000:
         problems.append(f"large-order check not exercised (₹{total})")
-    placed = c.orders
     if len(placed) != 1:
         problems.append(f"{len(placed)} orders after confirmation")
     for o in placed:
