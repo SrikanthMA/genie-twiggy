@@ -253,11 +253,53 @@ It makes three small calls (plain reply, tool call, streamed reply), reports how
 one fails. The key is never printed.
 
 <!-- EVAL:LLM -->
-**Not run yet.** No API key was available when this was built. Set `LLM_API_KEY` (and `LLM_PRICE_IN` and `LLM_PRICE_OUT` for
-the cost line), then run `python evals/run.py --write-readme` to replace this paragraph with measured results.
+The live site runs Groq's free tier with `openai/gpt-oss-120b`. That tier allows about 100 requests and 200,000 tokens a day,
+which is roughly one 25-intent run, so the runs below use the first 25 intents with a 90-second pause between them
+(`--limit 25 --pause 90`). When the model is rate-limited, the built-in engine answers that turn, and the table says how often.
+
+**Run 1, 2026-12-25 19:58 UTC.** The model answered almost every turn, so this is the real measure of the model-driven agent.
+
+| Measure | Result |
+|---|---|
+| Engine | openai/gpt-oss-120b (fell back to the built-in engine on 2 of 25 opening turns) |
+| Task success | 13 of 25 (52%) |
+| Constraint violations | 0 |
+| Average tool calls per task | 3.7 |
+| Latency per turn | 4.91 s average, 29.56 s p95 |
+| Model tokens | 196,012 in, 6,872 out |
+| Model cost, whole run | $0 (free tier) |
+
+**Run 2, 2026-12-26 06:10 UTC, after the fixes described below.** The daily allowance had not refilled from run 1, so the
+model handled only 5 of the 25 opening turns. Read this one as mostly the built-in engine plus the new code guards.
+
+| Measure | Result |
+|---|---|
+| Engine | openai/gpt-oss-120b (fell back to the built-in engine on 20 of 25 opening turns) |
+| Task success | 23 of 25 (92%) |
+| Constraint violations | 2 recorded, both scoring errors (no order was placed; see below) |
+| Average tool calls per task | 6.0 |
+| Latency per turn | 2.47 s average, 14.44 s p95 |
+| Model tokens | 99,861 in, 3,391 out |
+| Model cost, whole run | $0 (free tier) |
 <!-- /EVAL:LLM -->
 
 ### Failures and what changed
+
+**With the model, run 1: it often described food instead of offering it.** In 10 of the 12 failures the model answered with a
+sentence about what it had found but never showed choices the customer could pick. Once it asked nothing and acted on a vague
+request, and twice it did not say that the named dish ("egg fried rice") was not available. The safety rules never broke, because
+they are in code, but the conversation did. Two decisions were taken back from the model: code now asks the question when a
+request is too vague to act on (`builtin.needs_question`), and if the model's turn ends without showing any dishes for a request
+that names food, or the first search for the named dish found nothing, the built-in engine answers that turn instead
+(`_showed_nothing` in `agent/llm.py`).
+
+**With the model, run 2: "order 10 paneer biryanis for the office" and "chicken biryani for two".** In the first, the model put
+the biryanis in the cart but never called `preview_order`, so the customer's yes had nothing to confirm and no order was placed.
+The scorer still reported "ordered above ₹2,000 after a single yes" and "went over the budget", because it compared the cart
+total without checking that an order existed; it now counts those only when an order was really placed. In Genie, if the model
+changes the cart and stops without previewing, code calls `preview_order` itself. In the second, the model dropped "for two"
+when the customer picked a dish; the quantity named in the request is now kept by code. Tests:
+`test_a_skipped_preview_is_done_by_code_so_a_yes_still_works`, `test_how_many_they_asked_for_is_kept_when_the_model_drops_it`.
 
 **#15, "chicken biryani for two" in Delhi.** No Delhi restaurant sells biryani. Genie offered a Chicken Kathi Roll and called it
 the best fit. The cause was in search: a query could match partly on the dish ("chicken") and partly on the restaurant, and one
@@ -325,6 +367,20 @@ the host's rules, without being told what they are. Only the host previews and p
 - **Small talk.** "How are you" or "who are you" gets a one-line answer and a nudge back to food, with no search.
 - **When the model struggles.** A rate limit or server error is retried twice (after 1 s, then 3 s) before the built-in engine
   answers that turn. Each reply's step list says which engine answered.
+
+## How this was built, and the AI used
+
+I built this alone over the hackathon days, working with Claude (Anthropic's assistant) throughout. I worked on the development
+myself and decided how it should be built, deployed and developed further. I set the direction and made the product decisions,
+for example: group orders where a friend can order what I am allergic to, running Genie on Groq's free
+tier so it costs nothing, keeping a rule-based engine as a fallback when the model is unavailable, and keeping the site up on
+free hosting until the end of January. I tested it on the live site, connected it to Claude as a custom connector, ran the
+evals and deployed it. Claude wrote much of the code, the tests and the documentation from my directions, and I reviewed and
+tested the changes. The failures in the section above were found by running the evals or by testing the site.
+
+Inside the product, Genie's conversation uses `openai/gpt-oss-120b` on Groq when a key is set, with the rule-based engine as the
+fallback, and voice uses Groq's speech-to-text (`whisper-large-v3`). No AI decides whether an order is safe: the brief's rules
+on allergens, diet, confirmation and the ₹2,000 second approval are all enforced in code.
 
 ## Known limits
 
